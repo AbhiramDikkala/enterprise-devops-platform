@@ -1,0 +1,77 @@
+services:
+
+  product-db:
+    image: postgres:17
+    container_name: product-db
+    restart: unless-stopped
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    env_file:
+      - .env
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+
+    networks:
+      - devops-network
+
+    mem_limit: 512m
+    cpus: 0.5
+
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "productuser", "-d", "productdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+  product-service:
+    image: product-service:v5
+    container_name: product-service
+    restart: unless-stopped
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    env_file:
+      - .env
+
+    environment:
+      POSTGRES_HOST: product-db
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    networks:
+      - devops-network
+
+    mem_limit: 512m
+    cpus: 0.5
+
+    depends_on:
+      product-db:
+        condition: service_healthy
+
+
+networks:
+  devops-network:
+    external: true
+    name: devops-network
+
+
+volumes:
+  product-db-data:
+    external: true
+    name: product-db-data

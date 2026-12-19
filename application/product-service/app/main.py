@@ -1,9 +1,10 @@
 from pydantic import BaseModel, Field
 from fastapi import FastAPI, HTTPException, Response, Depends
 from sqlalchemy.orm import Session
-
+from sqlalchemy import text
 from app.database import get_db
 from app.models import Product as ProductModel
+
 
 class Product(BaseModel):
     product_id: int
@@ -30,10 +31,28 @@ class ProductPatch(BaseModel):
 app = FastAPI(title="Product Service")
 
 
-@app.get("/health")
-def health_check():
-    return {"status": "healthy"}
+@app.get("/health/live")
+def liveness_check():
+    return {
+        "status": "alive"
+    }
 
+
+@app.get("/health/ready")
+def readiness_check(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+
+        return {
+            "status": "ready",
+            "database": "connected"
+        }
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database is unavailable"
+        )
 
 @app.get("/api/v1/products")
 def get_products(db: Session = Depends(get_db)):

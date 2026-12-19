@@ -1,88 +1,164 @@
-# Product Service — API Contract
+# Product Service API
 
 ## 1. Overview
 
-The Product Service manages the product catalogue and inventory.
+The Product Service is a backend microservice responsible for managing the product catalogue and inventory availability in the Enterprise DevOps Platform.
 
-It exposes REST APIs using JSON for communication with other services.
+It exposes REST APIs using FastAPI and persists product data in PostgreSQL through SQLAlchemy ORM.
 
-**Base URL:** `/api/v1/products`
+## 2. Technology Stack
 
-## 2. API Endpoints
+| Component | Technology |
+|---|---|
+| Language | Python 3.12 |
+| API Framework | FastAPI |
+| ASGI Server | Uvicorn |
+| Database | PostgreSQL 17 |
+| ORM | SQLAlchemy |
+| Database Driver | Psycopg |
+| Configuration | python-dotenv |
+| Testing | Pytest, FastAPI TestClient |
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/v1/products` | List all products |
-| GET | `/api/v1/products/{product_id}` | Retrieve a product |
-| POST | `/api/v1/products` | Create a product |
-| PUT | `/api/v1/products/{product_id}` | Update a product |
-| DELETE | `/api/v1/products/{product_id}` | Delete a product |
-| GET | `/api/v1/products/{product_id}/availability` | Check product availability |
+## 3. Application Structure
 
-## 3. Product Data Model
-
-| Field | Type | Description |
-|---|---|---|
-| product_id | Integer | Unique product identifier |
-| name | String | Product name |
-| description | String | Product description |
-| price | Decimal | Product price |
-| currency | String | Currency code |
-| available_quantity | Integer | Available inventory |
-
-## 4. API Examples
-
-### 4.1 Retrieve a Product
-
-**Request**
-
-GET `/api/v1/products/101`
-
-**Success Response — HTTP 200**
-
-```json
-{
-  "product_id": 101,
-  "name": "Laptop",
-  "description": "Business laptop",
-  "price": 50000,
-  "currency": "INR",
-  "available_quantity": 15
-}
+```text
+product-service/
+├── app/
+│   ├── main.py
+│   ├── database.py
+│   └── models.py
+├── tests/
+│   └── test_products.py
+├── requirements.txt
+└── .env
 ```
 
-### 4.2 Product Not Found
+### File Responsibilities
 
-**Response — HTTP 404**
+- `main.py`: Defines API endpoints, request validation and application logic.
+- `database.py`: Configures SQLAlchemy engine, database sessions and table creation.
+- `models.py`: Defines SQLAlchemy database models.
+- `tests/test_products.py`: Contains automated API tests.
+- `requirements.txt`: Records Python dependencies.
+- `.env`: Stores local database configuration. This file must not be committed.
 
-```json
-{
-  "error": "PRODUCT_NOT_FOUND",
-  "message": "Product with ID 101 was not found"
-}
-```
+## 4. Database Design
 
-## 5. HTTP Status Codes
+Database: `productdb`
+
+Table: `products`
+
+| Column | Data Type | Constraint |
+|---|---|---|
+| product_id | Integer | Primary Key |
+| name | VARCHAR(100) | NOT NULL |
+| description | VARCHAR(500) | NOT NULL |
+| price | FLOAT | NOT NULL |
+| currency | VARCHAR(3) | NOT NULL |
+| available_quantity | Integer | NOT NULL |
+
+PostgreSQL runs in a Docker container with a persistent Docker volume.
+
+SQLAlchemy handles database connectivity and ORM operations.
+
+## 5. API Endpoints
+
+Base path: `/api/v1/products`
+
+| Method | Endpoint | Description | Success |
+|---|---|---|---|
+| GET | `/health` | Health check | 200 |
+| GET | `/api/v1/products` | Retrieve all products | 200 |
+| GET | `/api/v1/products/{product_id}` | Retrieve a product | 200 |
+| POST | `/api/v1/products` | Create a product | 201 |
+| PUT | `/api/v1/products/{product_id}` | Replace product details | 200 |
+| PATCH | `/api/v1/products/{product_id}` | Partially update a product | 200 |
+| DELETE | `/api/v1/products/{product_id}` | Delete a product | 204 |
+| GET | `/api/v1/products/{product_id}/availability` | Check inventory availability | 200 |
+
+### HTTP Error Responses
 
 | Status Code | Meaning |
 |---|---|
-| 200 | Request successful |
-| 201 | Resource created |
-| 204 | Resource deleted successfully |
-| 400 | Invalid request |
 | 404 | Product not found |
-| 409 | Conflict, such as duplicate product |
-| 500 | Internal server error |
+| 409 | Product already exists |
+| 422 | Request validation failed |
 
-## 6. API Versioning
+## 6. Database Session Management
 
-All endpoints use `/api/v1/`.
+The application uses SQLAlchemy sessions through FastAPI dependency injection.
 
-Breaking API changes will be introduced through a new API version to maintain compatibility with existing consumers.
+The `get_db()` dependency:
 
-## 7. Data Ownership
+1. Creates a database session.
+2. Provides the session to the API endpoint.
+3. Closes the session after request processing.
 
-- Product Service exclusively owns product catalogue and inventory data.
-- Product data is stored in `products_db`.
-- Other services must retrieve product information through Product Service APIs.
-- Other services must not directly access `products_db`.
+Write operations use transaction commits. If a database operation fails before the transaction commits, the application performs a rollback.
+
+## 7. Configuration
+
+Database configuration is stored in the local `.env` file.
+
+Required variables:
+
+```env
+POSTGRES_DB=productdb
+POSTGRES_USER=productuser
+POSTGRES_PASSWORD=<local-password>
+```
+
+Never commit `.env` or expose database credentials.
+
+## 8. Running Locally
+
+Activate the Python virtual environment:
+
+```bash
+source .venv/bin/activate
+```
+
+Start the PostgreSQL container if it is stopped:
+
+```bash
+sudo systemctl start docker
+
+docker start product-db
+```
+
+Start the FastAPI application:
+
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+Swagger UI:
+
+```text
+http://localhost:8000/docs
+```
+
+## 9. Automated Testing
+
+The API tests use an isolated in-memory SQLite database.
+
+This prevents automated tests from modifying the development PostgreSQL database.
+
+Run:
+
+```bash
+python -m pytest -v
+```
+
+Current test coverage includes:
+
+- Health check
+- Product retrieval
+- Product creation
+- Duplicate product validation
+- PUT and PATCH operations
+- Product deletion
+- Request validation
+- Inventory availability
+
+Current result: 22 tests passing.

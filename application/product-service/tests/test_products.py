@@ -1,21 +1,90 @@
-from copy import deepcopy
-
 import pytest
-import app.main as product_app
-from fastapi.testclient import TestClient
 
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import Base, get_db
 from app.main import app
 
-client = TestClient(app)
+
+# Create an isolated in-memory SQLite database for testing.
+TEST_DATABASE_URL = "sqlite://"
+
+test_engine = create_engine(
+    TEST_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
+
+TestingSessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=test_engine,
+)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
 
 @pytest.fixture(autouse=True)
-def reset_products():
-    original_products = deepcopy(product_app.products)
+def setup_test_database():
+    # Create fresh database tables before each test.
+    Base.metadata.create_all(bind=test_engine)
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    # Insert initial test data.
+    db = TestingSessionLocal()
+
+    from app.models import Product
+
+    test_products = [
+        Product(
+            product_id=101,
+            name="Laptop",
+            description="Business laptop",
+            price=50000,
+            currency="INR",
+            available_quantity=15,
+        ),
+        Product(
+            product_id=102,
+            name="Monitor",
+            description="Full HD monitor",
+            price=15000,
+            currency="INR",
+            available_quantity=20,
+        ),
+        Product(
+            product_id=103,
+            name="Keyboard",
+            description="Mechanical keyboard",
+            price=3000,
+            currency="INR",
+            available_quantity=10,
+        ),
+    ]
+
+    db.add_all(test_products)
+    db.commit()
+    db.close()
 
     yield
 
-    product_app.products.clear()
-    product_app.products.extend(original_products)
+    # Remove test tables and dependency overrides after each test.
+    Base.metadata.drop_all(bind=test_engine)
+    app.dependency_overrides.clear()
+
+
+client = TestClient(app)
+
 
 def test_health_check():
     response = client.get("/health")
@@ -49,6 +118,7 @@ def test_invalid_product_id():
 
     assert response.status_code == 422
 
+
 def test_create_product():
     response = client.post(
         "/api/v1/products",
@@ -58,8 +128,8 @@ def test_create_product():
             "description": "Wireless mouse",
             "price": 1200,
             "currency": "INR",
-            "available_quantity": 25
-        }
+            "available_quantity": 25,
+        },
     )
 
     assert response.status_code == 201
@@ -73,7 +143,7 @@ def test_create_duplicate_product():
         "description": "Duplicate product",
         "price": 50000,
         "currency": "INR",
-        "available_quantity": 10
+        "available_quantity": 10,
     }
 
     response = client.post("/api/v1/products", json=product)
@@ -90,8 +160,8 @@ def test_create_product_with_negative_price():
             "description": "Gaming mouse",
             "price": -500,
             "currency": "INR",
-            "available_quantity": 10
-        }
+            "available_quantity": 10,
+        },
     )
 
     assert response.status_code == 422
@@ -106,11 +176,12 @@ def test_create_product_with_negative_quantity():
             "description": "Mechanical keyboard",
             "price": 3500,
             "currency": "INR",
-            "available_quantity": -5
-        }
+            "available_quantity": -5,
+        },
     )
 
     assert response.status_code == 422
+
 
 def test_update_product():
     response = client.put(
@@ -120,8 +191,8 @@ def test_update_product():
             "description": "Updated business laptop",
             "price": 55000,
             "currency": "INR",
-            "available_quantity": 20
-        }
+            "available_quantity": 20,
+        },
     )
 
     assert response.status_code == 200
@@ -138,8 +209,8 @@ def test_update_non_existing_product():
             "description": "Test product",
             "price": 1000,
             "currency": "INR",
-            "available_quantity": 5
-        }
+            "available_quantity": 5,
+        },
     )
 
     assert response.status_code == 404
@@ -153,16 +224,17 @@ def test_update_product_with_invalid_price():
             "description": "Updated laptop",
             "price": -100,
             "currency": "INR",
-            "available_quantity": 20
-        }
+            "available_quantity": 20,
+        },
     )
 
     assert response.status_code == 422
 
+
 def test_patch_product_price_only():
     response = client.patch(
         "/api/v1/products/102",
-        json={"price": 20000}
+        json={"price": 20000},
     )
 
     assert response.status_code == 200
@@ -176,8 +248,8 @@ def test_patch_multiple_product_fields():
         "/api/v1/products/102",
         json={
             "price": 21000,
-            "available_quantity": 15
-        }
+            "available_quantity": 15,
+        },
     )
 
     assert response.status_code == 200
@@ -188,7 +260,7 @@ def test_patch_multiple_product_fields():
 def test_patch_non_existing_product():
     response = client.patch(
         "/api/v1/products/999",
-        json={"price": 1000}
+        json={"price": 1000},
     )
 
     assert response.status_code == 404
@@ -197,7 +269,7 @@ def test_patch_non_existing_product():
 def test_patch_product_with_invalid_price():
     response = client.patch(
         "/api/v1/products/102",
-        json={"price": -100}
+        json={"price": -100},
     )
 
     assert response.status_code == 422
@@ -225,9 +297,7 @@ def test_deleted_product_cannot_be_retrieved():
 
 
 def test_product_availability():
-    response = client.get(
-        "/api/v1/products/101/availability"
-    )
+    response = client.get("/api/v1/products/101/availability")
 
     assert response.status_code == 200
     assert response.json()["available"] is True
@@ -237,12 +307,10 @@ def test_product_availability():
 def test_product_out_of_stock():
     client.patch(
         "/api/v1/products/101",
-        json={"available_quantity": 0}
+        json={"available_quantity": 0},
     )
 
-    response = client.get(
-        "/api/v1/products/101/availability"
-    )
+    response = client.get("/api/v1/products/101/availability")
 
     assert response.status_code == 200
     assert response.json()["available"] is False
@@ -250,8 +318,7 @@ def test_product_out_of_stock():
 
 
 def test_availability_for_non_existing_product():
-    response = client.get(
-        "/api/v1/products/999/availability"
-    )
+    response = client.get("/api/v1/products/999/availability")
 
     assert response.status_code == 404
+

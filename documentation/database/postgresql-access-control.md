@@ -268,3 +268,219 @@ Product Service now connects to PostgreSQL using `productapp` instead of the adm
 The migration preserved existing database contents and volumes.
 
 This establishes the initial least-privilege access model for the Enterprise DevOps Platform.
+
+## 11. Order Service Database Role Isolation
+
+Order Service uses a separate PostgreSQL database named `orderdb`.
+
+Three dedicated identities are used for different responsibilities.
+
+| Role | Responsibility |
+|---|---|
+| productuser | Product Service database ownership and migrations |
+| orderuser | Order Service schema migrations |
+| orderapp | Order Service runtime operations |
+| healthcheck | PostgreSQL health checks |
+
+### Migration role
+
+The migration role is a dedicated login identity:
+
+```sql
+CREATE ROLE orderuser LOGIN;
+```
+
+The `orderuser` role owns the Order Service database and its migration-managed objects.
+
+Alembic uses this identity to execute:
+
+```bash
+alembic upgrade head
+```
+
+### Runtime role
+
+The Order Service runtime role is:
+
+```sql
+CREATE ROLE orderapp LOGIN;
+```
+
+It is deliberately separated from the migration identity.
+
+The runtime role receives database connectivity:
+
+```sql
+GRANT CONNECT ON DATABASE orderdb TO orderapp;
+```
+
+After connecting to `orderdb`:
+
+```sql
+GRANT USAGE ON SCHEMA public TO orderapp;
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON ALL TABLES IN SCHEMA public
+TO orderapp;
+
+GRANT USAGE, SELECT
+ON ALL SEQUENCES IN SCHEMA public
+TO orderapp;
+```
+
+Default privileges are configured for future objects created by `orderuser`:
+
+```sql
+ALTER DEFAULT PRIVILEGES
+FOR ROLE orderuser
+IN SCHEMA public
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLES TO orderapp;
+
+ALTER DEFAULT PRIVILEGES
+FOR ROLE orderuser
+IN SCHEMA public
+GRANT USAGE, SELECT
+ON SEQUENCES TO orderapp;
+```
+
+### Restricting migration metadata access
+
+The application does not need to modify Alembic's migration tracking table.
+
+Removed its explicit privileges:
+
+```sql
+REVOKE ALL PRIVILEGES
+ON TABLE public.alembic_version
+FROM orderapp;
+```
+
+Verified the runtime permissions:
+
+```sql
+SELECT
+    table_name,
+    grantee,
+    string_agg(privilege_type, ', ' ORDER BY privilege_type)
+        AS privileges
+FROM information_schema.role_table_grants
+WHERE table_schema = 'public'
+  AND grantee = 'orderapp'
+GROUP BY table_name, grantee
+ORDER BY table_name;
+```
+
+Expected business-table access:
+
+| Table | Runtime permissions |
+|---|---|
+| orders | SELECT, INSERT, UPDATE, DELETE |
+| order_items | SELECT, INSERT, UPDATE, DELETE |
+| idempotency_records | SELECT, INSERT, UPDATE, DELETE |
+| alembic_version | No access |
+
+### Default Privilege Consideration
+
+The current default privilege rule grants runtime CRUD permissions on
+future tables created by `orderuser`. This can also apply to
+Alembic's `alembic_version` table during a fresh database bootstrap.
+
+The explicit revocation on the existing `alembic_version` table
+protects the current database, but does not guarantee the same
+permissions on a newly initialized database.
+
+**Follow-up:** Refine default privileges so migration metadata does
+not receive runtime application permissions during fresh provisioning.
+
+
+
+## 12. Dedicated PostgreSQL Health-check Role
+
+Created a dedicated role for PostgreSQL health checks:
+
+```sql
+CREATE ROLE healthcheck LOGIN;
+
+GRANT CONNECT ON DATABASE productdb, orderdb
+TO healthcheck;
+```
+
+The role does not require access to application schemas or tables.
+
+Verified role attributes:
+
+```sql
+SELECT
+    rolname,
+    rolcanlogin,
+    rolsuper,
+    rolcreatedb,
+    rolcreaterole
+FROM pg_roles
+WHERE rolname = 'healthcheck';
+```
+
+Verified database connectivity permissions:
+
+```sql
+SELECT
+    datname,
+    has_database_privilege(
+        'healthcheck', datname, 'CONNECT'
+    ) AS can_connect
+FROM pg_database
+WHERE datname IN ('productdb', 'orderdb');
+```
+
+Tested connections:
+
+```bash
+docker compose exec common-db \
+  psql -U healthcheck -d productdb -tAc "SELECT 1"
+
+docker compose exec common-db \
+  psql -U healthcheck -d orderdb -tAc "SELECT 1"
+```
+
+Both commands successfully returned `1`.
+
+## 13. Credential Separation
+
+Order Service uses two separate environment files:
+
+- `.env` — runtime credentials for `orderapp`.
+- `.env.migrate` — migration credentials for `orderuser`.
+
+Both files are excluded from Git and have restricted local file permissions.
+
+The Compose services reference their respective files:
+
+```yaml
+order-service:
+  env_file:
+    - ./application/order-service/.env
+
+order-db-migrate:
+  env_file:
+    - ./application/order-service/.env.migrate
+```
+
+Passwords must never be committed to source control or exposed in logs.
+
+## 14. Security Outcome
+
+The database access model now separates four responsibilities:
+
+1. Product Service database ownership and migrations.
+2. Product Service runtime operations.
+3. Order Service schema migrations and runtime operations.
+4. PostgreSQL health monitoring.
+
+In the current database, the Order Service runtime identity has no
+privileges on Alembic migration metadata. Fresh-database provisioning
+still requires the default-privilege refinement described above.
+
+The health-check identity can connect to both application databases without requiring superuser privileges or application-table access.
+
+This reduces the privileges available to individual services and establishes a foundation for production-oriented database security.

@@ -14,7 +14,7 @@ from fastapi import (
     Header
 )
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
 from app.schemas import OrderResponse, OrderCreate
@@ -91,6 +91,17 @@ app = FastAPI(
 @app.get("/health/live")
 def health_live():
     return {"status": "alive"}
+
+@app.get("/health/ready")
+def health_ready(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+        return {"status": "ready"}
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Database is unavailable"
+        )
 
 
 # --------------------------------------------------

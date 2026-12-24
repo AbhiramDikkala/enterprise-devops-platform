@@ -20,6 +20,10 @@ RUN useradd --create-home appuser
 # Copy application source
 COPY app/ ./app/
 
+# Copy database migration configuration and scripts
+COPY alembic.ini .
+COPY alembic/ ./alembic/
+
 # Application listens on port 8001
 EXPOSE 8001
 

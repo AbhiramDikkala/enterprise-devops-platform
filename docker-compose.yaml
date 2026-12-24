@@ -20,7 +20,11 @@ services:
     cpus: 0.5
 
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "productuser", "-d", "productdb"]
+      test:
+       - CMD-SHELL
+       - >-
+         psql -U healthcheck -d productdb -tAc 'SELECT 1' &&
+         psql -U healthcheck -d orderdb -tAc 'SELECT 1'
       interval: 10s
       timeout: 5s
       retries: 5
@@ -61,8 +65,36 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  order-db-migrate:
+    image: order-service:v4
+    restart: "no"
+
+    env_file:
+      - ./application/order-service/.env.migrate
+
+    environment:
+      POSTGRES_HOST: common-db
+
+    command: ["alembic", "upgrade", "head"]
+
+    networks:
+      - devops-network
+
+    mem_limit: 256m
+    cpus: 0.5
+
+    depends_on:
+      common-db:
+        condition: service_healthy
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   order-service:
-    image: order-service:v1
+    image: order-service:v4
     restart: unless-stopped
 
     env_file:
@@ -86,6 +118,8 @@ services:
         condition: service_healthy
       product-service:
         condition: service_healthy
+      order-db-migrate:
+        condition: service_completed_successfully
 
     logging:
       driver: json-file

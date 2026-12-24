@@ -657,3 +657,12 @@ The following improvements are planned for subsequent phases:
 - Automated backup and restore procedures.
 - Controlled migration deployment workflow.
 - Kubernetes deployment and orchestration.
+
+## 16. Container Security Hardening
+1. Non-root execution.
+2. Linux capabilities and why we drop all capabilities.
+3. no-new-privileges.
+4. Read-only root filesystem.
+5. /tmp tmpfs configuration and its memory implications.
+6. Verification commands and test results.
+7. Limitations: writable mounts still exist, and read-only filesystems do not prevent network-based attacks or database misuse.

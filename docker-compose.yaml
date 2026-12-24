@@ -40,6 +40,17 @@ services:
     image: product-service:v6
     restart: unless-stopped
 
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    read_only: true
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+
     env_file:
       - ./application/product-service/.env
 
@@ -96,6 +107,17 @@ services:
   order-service:
     image: order-service:v4
     restart: unless-stopped
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+    read_only: true
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
 
     env_file:
       - ./application/order-service/.env

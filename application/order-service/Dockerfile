@@ -12,7 +12,9 @@ WORKDIR /app
 # Install application dependencies
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools && \
+    python -m pip install --no-cache-dir -r requirements.txt
+
 
 # Create a non-root application user
 RUN useradd --create-home appuser

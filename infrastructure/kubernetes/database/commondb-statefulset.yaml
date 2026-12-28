@@ -1,14 +1,16 @@
-
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: commondb
   namespace: devops-platform
 spec:
+  serviceName: commondb-headless
   replicas: 1
+
   selector:
     matchLabels:
       app: commondb
+
   template:
     metadata:
       labels:
@@ -18,12 +20,15 @@ spec:
         - name: postgres
           image: postgres:17
           imagePullPolicy: Never
+
           ports:
             - name: postgres
               containerPort: 5432
+
           envFrom:
             - secretRef:
-                name: product-db-secret
+                name: postgres-bootstrap-secret
+
           resources:
             requests:
               cpu: 100m
@@ -31,39 +36,51 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+
           startupProbe:
             exec:
               command:
                 - pg_isready
-                - -U
-                - productapp
-                - -d
-                - productdb
+                - -h
+                - 127.0.0.1
+                - -p
+                - "5432"
             periodSeconds: 5
             failureThreshold: 30
+
           readinessProbe:
             exec:
               command:
                 - pg_isready
-                - -U
-                - productapp
-                - -d
-                - productdb
+                - -h
+                - 127.0.0.1
+                - -p
+                - "5432"
             periodSeconds: 5
             timeoutSeconds: 3
+
           livenessProbe:
             exec:
               command:
                 - pg_isready
-                - -U
-                - productapp
-                - -d
-                - productdb
+                - -h
+                - 127.0.0.1
+                - -p
+                - "5432"
             periodSeconds: 10
             timeoutSeconds: 3
+
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
-      volumes:
-        - name: postgres-data
-          emptyDir: {}
+
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 5Gi

@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "replicaCount",
+    "image",
+    "service",
+    "config",
+    "database",
+    "resources",
+    "probes",
+    "securityContext",
+    "tmp"
+  ],
+  "properties": {
+    "podAnnotations": {
+      "type": "object",
+      "description": "Additional annotations applied to the Pod template",
+      "additionalProperties": {
+      "type": "string"
+    }
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string", "minLength": 1},
+        "pullPolicy": {
+          "type": "string",
+          "enum": ["Always", "IfNotPresent", "Never"]
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["type", "port"],
+      "properties": {
+        "type": {"type": "string", "enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "config": {
+      "type": "object",
+      "required": ["postgresHost", "postgresPort"],
+      "properties": {
+        "postgresHost": {"type": "string", "minLength": 1},
+        "postgresPort": {"type": "string", "pattern": "^[0-9]+$"}
+      }
+    },
+    "database": {
+      "type": "object",
+      "required": ["runtimeSecret", "databaseSecret"],
+      "properties": {
+        "runtimeSecret": {"type": "string", "minLength": 1},
+        "databaseSecret": {"type": "string", "minLength": 1}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "required": ["cpu", "memory"],
+          "properties": {
+            "cpu": {"type": "string"},
+            "memory": {"type": "string"}
+          }
+        },
+        "limits": {
+          "type": "object",
+          "required": ["cpu", "memory"],
+          "properties": {
+            "cpu": {"type": "string"},
+            "memory": {"type": "string"}
+          }
+        }
+      }
+    },
+    "probes": {
+      "type": "object",
+      "required": ["startup", "liveness", "readiness"],
+      "properties": {
+        "startup": {
+          "type": "object",
+          "required": ["path", "periodSeconds", "failureThreshold"],
+          "properties": {
+            "path": {"type": "string"},
+            "periodSeconds": {"type": "integer", "minimum": 1},
+            "failureThreshold": {"type": "integer", "minimum": 1}
+          }
+        },
+        "liveness": {
+          "type": "object",
+          "required": ["path", "periodSeconds"],
+          "properties": {
+            "path": {"type": "string"},
+            "periodSeconds": {"type": "integer", "minimum": 1}
+          }
+        },
+        "readiness": {
+          "type": "object",
+          "required": ["path", "periodSeconds", "timeoutSeconds"],
+          "properties": {
+            "path": {"type": "string"},
+            "periodSeconds": {"type": "integer", "minimum": 1},
+            "timeoutSeconds": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
+    },
+    "securityContext": {
+      "type": "object",
+      "required": [
+        "runAsUser",
+        "runAsGroup",
+        "runAsNonRoot",
+        "allowPrivilegeEscalation",
+        "readOnlyRootFilesystem"
+      ],
+      "properties": {
+        "runAsUser": {"type": "integer", "minimum": 1},
+        "runAsGroup": {"type": "integer", "minimum": 1},
+        "runAsNonRoot": {"type": "boolean"},
+        "allowPrivilegeEscalation": {"type": "boolean"},
+        "readOnlyRootFilesystem": {"type": "boolean"}
+      }
+    },
+    "tmp": {
+      "type": "object",
+      "required": ["sizeLimit"],
+      "properties": {
+        "sizeLimit": {"type": "string"}
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+replicaCount: 1
+
+image:
+  repository: order-service
+  tag: v4
+  pullPolicy: Never
+
+service:
+  type: ClusterIP
+  port: 8001
+
+database:
+  secret: order-db-secret
+
+config:
+  commonConfigMap: common-config
+  orderConfigMap: order-service-config
+  productServiceUrl: http://product-service:8000
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+probes:
+  startup:
+    path: /health/live
+    periodSeconds: 5
+    failureThreshold: 30
+  liveness:
+    path: /health/live
+    periodSeconds: 10
+  readiness:
+    path: /health/ready
+    periodSeconds: 5
+    timeoutSeconds: 3
+
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+
+tmp:
+  sizeLimit: 64Mi

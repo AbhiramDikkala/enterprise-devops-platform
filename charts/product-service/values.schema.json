@@ -4,6 +4,7 @@
   "additionalProperties": false,
   "required": [
     "replicaCount",
+    "strategy",
     "image",
     "service",
     "config",
@@ -14,103 +15,290 @@
     "tmp"
   ],
   "properties": {
-    "podAnnotations": {
-      "type": "object",
-      "description": "Additional annotations applied to the Pod template",
-      "additionalProperties": {
-      "type": "string"
-    }
-    },
     "replicaCount": {
       "type": "integer",
       "minimum": 1
     },
+    "strategy": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "RollingUpdate",
+            "Recreate"
+          ]
+        },
+        "rollingUpdate": {
+          "type": "object",
+          "required": [
+            "maxSurge",
+            "maxUnavailable"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "maxSurge": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(100|[1-9]?[0-9])%$"
+                }
+              ]
+            },
+            "maxUnavailable": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "string",
+                  "pattern": "^(100|[1-9]?[0-9])%$"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "RollingUpdate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "rollingUpdate"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Recreate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "rollingUpdate"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "podAnnotations": {
+      "type": "object",
+      "description": "Additional annotations applied to the Pod template",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "image": {
       "type": "object",
-      "required": ["repository", "tag", "pullPolicy"],
+      "required": [
+        "repository",
+        "tag",
+        "pullPolicy"
+      ],
       "properties": {
-        "repository": {"type": "string", "minLength": 1},
-        "tag": {"type": "string", "minLength": 1},
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        },
         "pullPolicy": {
           "type": "string",
-          "enum": ["Always", "IfNotPresent", "Never"]
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
         }
       }
     },
     "service": {
       "type": "object",
-      "required": ["type", "port"],
+      "required": [
+        "type",
+        "port"
+      ],
       "properties": {
-        "type": {"type": "string", "enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
-        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+        "type": {
+          "type": "string",
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
       }
     },
     "config": {
       "type": "object",
-      "required": ["postgresHost", "postgresPort"],
+      "required": [
+        "postgresHost",
+        "postgresPort"
+      ],
       "properties": {
-        "postgresHost": {"type": "string", "minLength": 1},
-        "postgresPort": {"type": "string", "pattern": "^[0-9]+$"}
+        "postgresHost": {
+          "type": "string",
+          "minLength": 1
+        },
+        "postgresPort": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        }
       }
     },
     "database": {
       "type": "object",
-      "required": ["runtimeSecret", "databaseSecret"],
+      "required": [
+        "runtimeSecret",
+        "databaseSecret"
+      ],
       "properties": {
-        "runtimeSecret": {"type": "string", "minLength": 1},
-        "databaseSecret": {"type": "string", "minLength": 1}
+        "runtimeSecret": {
+          "type": "string",
+          "minLength": 1
+        },
+        "databaseSecret": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "resources": {
       "type": "object",
-      "required": ["requests", "limits"],
+      "required": [
+        "requests",
+        "limits"
+      ],
       "properties": {
         "requests": {
           "type": "object",
-          "required": ["cpu", "memory"],
+          "required": [
+            "cpu",
+            "memory"
+          ],
           "properties": {
-            "cpu": {"type": "string"},
-            "memory": {"type": "string"}
+            "cpu": {
+              "type": "string"
+            },
+            "memory": {
+              "type": "string"
+            }
           }
         },
         "limits": {
           "type": "object",
-          "required": ["cpu", "memory"],
+          "required": [
+            "cpu",
+            "memory"
+          ],
           "properties": {
-            "cpu": {"type": "string"},
-            "memory": {"type": "string"}
+            "cpu": {
+              "type": "string"
+            },
+            "memory": {
+              "type": "string"
+            }
           }
         }
       }
     },
     "probes": {
       "type": "object",
-      "required": ["startup", "liveness", "readiness"],
+      "required": [
+        "startup",
+        "liveness",
+        "readiness"
+      ],
       "properties": {
         "startup": {
           "type": "object",
-          "required": ["path", "periodSeconds", "failureThreshold"],
+          "required": [
+            "path",
+            "periodSeconds",
+            "failureThreshold"
+          ],
           "properties": {
-            "path": {"type": "string"},
-            "periodSeconds": {"type": "integer", "minimum": 1},
-            "failureThreshold": {"type": "integer", "minimum": 1}
+            "path": {
+              "type": "string"
+            },
+            "periodSeconds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "failureThreshold": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         },
         "liveness": {
           "type": "object",
-          "required": ["path", "periodSeconds"],
+          "required": [
+            "path",
+            "periodSeconds"
+          ],
           "properties": {
-            "path": {"type": "string"},
-            "periodSeconds": {"type": "integer", "minimum": 1}
+            "path": {
+              "type": "string"
+            },
+            "periodSeconds": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         },
         "readiness": {
           "type": "object",
-          "required": ["path", "periodSeconds", "timeoutSeconds"],
+          "required": [
+            "path",
+            "periodSeconds",
+            "timeoutSeconds"
+          ],
           "properties": {
-            "path": {"type": "string"},
-            "periodSeconds": {"type": "integer", "minimum": 1},
-            "timeoutSeconds": {"type": "integer", "minimum": 1}
+            "path": {
+              "type": "string"
+            },
+            "periodSeconds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeoutSeconds": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         }
       }
@@ -125,18 +313,130 @@
         "readOnlyRootFilesystem"
       ],
       "properties": {
-        "runAsUser": {"type": "integer", "minimum": 1},
-        "runAsGroup": {"type": "integer", "minimum": 1},
-        "runAsNonRoot": {"type": "boolean"},
-        "allowPrivilegeEscalation": {"type": "boolean"},
-        "readOnlyRootFilesystem": {"type": "boolean"}
+        "runAsUser": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsGroup": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "allowPrivilegeEscalation": {
+          "type": "boolean"
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        }
       }
     },
     "tmp": {
       "type": "object",
-      "required": ["sizeLimit"],
+      "required": [
+        "sizeLimit"
+      ],
       "properties": {
-        "sizeLimit": {"type": "string"}
+        "sizeLimit": {
+          "type": "string"
+        }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "minReplicas",
+        "maxReplicas",
+        "targetCPUUtilizationPercentage",
+        "behavior"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "targetCPUUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "behavior": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scaleUp",
+            "scaleDown"
+          ],
+          "properties": {
+            "scaleUp": {
+              "$ref": "#/definitions/scalingDirection"
+            },
+            "scaleDown": {
+              "$ref": "#/definitions/scalingDirection"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "scalingPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value",
+        "periodSeconds"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "Pods",
+            "Percent"
+          ]
+        },
+        "value": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "periodSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1800
+        }
+      }
+    },
+    "scalingDirection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stabilizationWindowSeconds",
+        "policies"
+      ],
+      "properties": {
+        "stabilizationWindowSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600
+        },
+        "policies": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/scalingPolicy"
+          }
+        }
       }
     }
   }
